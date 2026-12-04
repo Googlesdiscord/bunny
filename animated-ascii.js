@@ -3,7 +3,7 @@
  * ---------------------
  * Turns a photo into ASCII characters on a <canvas> and brings it to life in a
  * cinematic full-window scene: a camera pull-back reveal, breathing, swaying hair,
- * blinking eyes that follow your cursor, a drifting ASCII backdrop with a beam
+ * eyes that follow your cursor, a drifting ASCII backdrop with a beam
  * of light, film grain, a soft spotlight under the cursor, and click ripples.
  *
  * Plain JavaScript, no libraries, no build step. MIT licensed.
@@ -20,7 +20,6 @@
   const CHAR_ASPECT = 0.6;             // monospace glyph width ÷ height
   const CHAR_SIZE = 9.5;               // character height in px: smaller = more detail
   const REVEAL_SECONDS = 3.4;
-  const ANIMATION_SPEED = 0.5;
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const canvas = document.getElementById("portrait");
@@ -348,7 +347,7 @@
     grain = ctx.createPattern(grain, "repeat");
   }
 
-  // Collect the cells inside each eye so we can blink and move the pupils.
+  // Collect the cells inside each eye so pupils can follow the cursor.
   function buildEyes() {
     eyes = (settings.eyes || []).map((e) => {
       const cx = e.x * cols, cy = e.y * rows, rx = (e.w * cols) / 2, ry = Math.max((e.h * rows) / 2, 1.5);
@@ -358,30 +357,18 @@
           const cell = grid[r] && grid[r][c];
           if (!cell) continue;
           const u = (c - cx) / rx, v = (r - cy) / ry;
-          if (u * u + v * v <= 1) { cell.eye = { u, v }; list.push(cell); }
+          if (u * u + v * v <= 1) { cell.eye = { u }; list.push(cell); }
         }
       }
-      // Eyelid colour = skin just above the eye.
-      const lid = grid[Math.round(cy - ry - 1.5)]?.[Math.round(cx)] || list[0];
-      for (const cell of list) cell.eye.lid = lid;
       return { cells: list, cx, cy, rx, ry };
     });
-  }
-
-  // 0 = open, 1 = closed. Blinks every few seconds, sometimes twice.
-  function blinkAmount(t) {
-    const period = 4.2;
-    const n = Math.floor(t / period);
-    const local = t - n * period - hash(n, 3) * 1.5;
-    const one = (x) => (x > 0 && x < 0.22 ? Math.sin((x / 0.22) * Math.PI) : 0);
-    return Math.max(one(local), hash(n, 9) > 0.7 ? one(local - 0.3) : 0);
   }
 
   // ---------- Draw one frame ----------
   function frame(now) {
     requestAnimationFrame(frame);
     const W = window.innerWidth, H = window.innerHeight;
-    const t = ((now - startTime) / 1000) * ANIMATION_SPEED;
+    const t = (now - startTime) / 1000;
     const motion = calib && !calib.done ? 0 : reduceMotion ? 0.2 : 1;   // hold still during set-up
     const dark = theme === "dark";
     const S = stage;
@@ -438,7 +425,6 @@
     const targetX = wanderX + (clamp((mx - eyeMidX) / 300, -1, 1) - wanderX) * pres;
     const targetY = wanderY + (clamp((my - eyeMidY) / 300, -1, 1) - wanderY) * pres;
     gaze.x += (targetX - gaze.x) * 0.08; gaze.y += (targetY - gaze.y) * 0.08;
-    const blink = blinkAmount(t);
     const wind = settings.wind || { x: 1, y: 0 };
     const chestX = offsetX + cols * cellW * 0.5;
 
@@ -495,13 +481,10 @@
         }
       }
 
-      // Eyes: move pupils toward the gaze, close the lids when blinking.
+      // Eyes follow the gaze.
       if (cell.eye && p >= 1) {
         const src = grid[cell.r - Math.round(gaze.y)]?.[cell.c - Math.round(gaze.x * 2)];
         if (src && src.eye && Math.abs(cell.eye.u) < 0.85) { ch = src.ch; color = src.color; }
-        const lidLine = -1 + 2.2 * blink;   // lid moves from top (-1) to bottom
-        if (cell.eye.v < lidLine - 0.35) { ch = cell.eye.lid.ch; color = cell.eye.lid.color; }
-        else if (cell.eye.v < lidLine + 0.35 && blink > 0.05) { ch = "-"; color = dark ? "#2a2a2a" : "#111"; }
       }
 
       // Cursor: soft water-like ripples that keep rolling outward from the pointer.
@@ -722,7 +705,7 @@
     if (calib && calib.done) { calib = null; showToast(""); return; }
     if (calib) { calibClick(e.clientX, e.clientY); return; }
     setMouse(e.clientX, e.clientY);
-    ripples.push({ x: e.clientX, y: e.clientY, t: ((performance.now() - startTime) / 1000) * ANIMATION_SPEED });
+    ripples.push({ x: e.clientX, y: e.clientY, t: (performance.now() - startTime) / 1000 });
   });
   window.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();

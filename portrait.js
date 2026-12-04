@@ -4,7 +4,7 @@
 // Press C and click your eyes and chin to update these values.
 // Press D any time to see these shapes drawn over your photo.
 window.PORTRAIT_SETTINGS = {
-  // Eye centres and sizes, used for blinking and eyes that follow the cursor.
+  // Eye centres and sizes, used for eyes that follow the cursor.
   eyes: [
     { x: 0.40, y: 0.36, w: 0.07, h: 0.04 },
     { x: 0.56, y: 0.36, w: 0.07, h: 0.04 }
