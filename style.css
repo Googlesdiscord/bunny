@@ -4,7 +4,7 @@ html, body {
   height: 100%;
   overflow: hidden;
   background: #050506;
-  touch-action: none;
+  touch-action: manipulation;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -19,6 +19,7 @@ body[data-theme="paper"] { background: #f2f2f2; }
   height: 100%;
   height: 100dvh;
   cursor: crosshair;
+  touch-action: manipulation;
 }
 
 #toast {
@@ -38,6 +39,11 @@ body[data-theme="paper"] { background: #f2f2f2; }
 #toast[hidden] { display: none; }
 #toast pre { margin-top: 8px; padding: 8px; background: #000; border-radius: 6px; white-space: pre-wrap; user-select: text; }
 
-@media (max-width: 600px) {
-  #toast { padding: 10px 14px; font-size: 12px; }
+@media (max-width: 600px), (max-height: 600px) and (orientation: landscape) {
+  #portrait { cursor: default; }
+  #toast {
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    padding: 10px 14px;
+    font-size: 12px;
+  }
 }

@@ -83,6 +83,7 @@ In `animated-ascii.js` you can also change:
 - **Eyes that follow** your cursor
 - **Fingers**: each finger gets a bright core, a dark gap from its neighbour and a glint
 - **Shimmer**, dust, cursor ripples and click ripples; respects "reduce motion"
+- **Mobile-aware rendering**: compact screens use fewer characters, a lower canvas resolution and a 30 FPS cap.
 
 ## Files
 

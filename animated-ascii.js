@@ -20,6 +20,7 @@
   const CHAR_ASPECT = 0.6;             // monospace glyph width ÷ height
   const CHAR_SIZE = 9.5;               // character height in px: smaller = more detail
   const REVEAL_SECONDS = 3.4;
+  const MOBILE_FRAME_INTERVAL = 1000 / 30;
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const canvas = document.getElementById("portrait");
@@ -37,6 +38,7 @@
   let mouseRadius = 180;
   let grain = null;
   let startTime = performance.now();
+  let lastFrameAt = 0;
   let debug = false;
 
   // Mouse: raw position, a smoothed position that glides after it, and a 0..1
@@ -69,8 +71,9 @@
 
   // ---------- Layout: the portrait framed inside the window ----------
   function build() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const W = window.innerWidth, H = window.innerHeight;
+    const compact = Math.min(W, H) <= 600;
+    const dpr = Math.min(window.devicePixelRatio || 1, compact ? 1.5 : 2);
     canvas.width = W * dpr; canvas.height = H * dpr;
     canvas.style.width = W + "px"; canvas.style.height = H + "px";
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -80,14 +83,18 @@
     // The scene fills the whole window: no bars or frame, the backdrop runs edge to edge.
     stage = { x: 0, y: 0, w: W, h: H };
 
-    // Portrait fills the frame height and runs off the bottom edge, like a film close-up.
     const imgAspect = image.width / image.height;
-    const portraitH = W >= H ? stage.h * (imgAspect > 1 ? 1.0 : 1.1) : Math.min(stage.h * 0.9, (stage.w * 0.96) / imgAspect);
-    rows = clamp(Math.round(portraitH / CHAR_SIZE), 40, 130);   // chunky but detailed characters
+    const portraitH = compact
+      ? Math.min(stage.h * 0.86, (stage.w * 0.92) / imgAspect)
+      : W >= H
+        ? stage.h * (imgAspect > 1 ? 1.0 : 1.1)
+        : Math.min(stage.h * 0.9, (stage.w * 0.96) / imgAspect);
+    const charSize = compact ? 12 : CHAR_SIZE;
+    rows = clamp(Math.round(portraitH / charSize), compact ? 32 : 40, compact ? 88 : 130);
     cols = Math.round((rows * imgAspect) / CHAR_ASPECT);
     cellH = portraitH / rows; cellW = cellH * CHAR_ASPECT;
     offsetX = stage.x + (stage.w - cols * cellW) / 2;
-    offsetY = W >= H ? stage.y + stage.h * 0.04 : stage.y + (stage.h - rows * cellH) / 2;
+    offsetY = W >= H && !compact ? stage.y + stage.h * 0.04 : stage.y + (stage.h - rows * cellH) / 2;
     mouseRadius = Math.max(100, stage.h * 0.16);
 
     // Shrink the photo to one pixel per character and read the pixels.
@@ -368,6 +375,9 @@
   function frame(now) {
     requestAnimationFrame(frame);
     const W = window.innerWidth, H = window.innerHeight;
+    const compact = Math.min(W, H) <= 600;
+    if (compact && now - lastFrameAt < MOBILE_FRAME_INTERVAL) return;
+    lastFrameAt = now;
     const t = (now - startTime) / 1000;
     const motion = calib && !calib.done ? 0 : reduceMotion ? 0.2 : 1;   // hold still during set-up
     const dark = theme === "dark";
@@ -395,7 +405,8 @@
     const intro = easeOut(t / (REVEAL_SECONDS + 1.6));
     const fx = offsetX + face.x * cols * cellW;
     const fy = offsetY + (eyeY + (face.y - eyeY) * intro) * rows * cellH;
-    const zoom = (1 + (1 - intro) * 0.9 * motion) *
+    const closeUp = compact ? 0.55 : 0.9;
+    const zoom = (1 + (1 - intro) * closeUp * motion) *
                  (1 + motion * 0.05 * smooth(REVEAL_SECONDS, REVEAL_SECONDS + 5, t) * (0.5 - 0.5 * Math.cos(t * 0.14)));
     const driftX = Math.sin(t * 0.21) * 8 * motion, driftY = Math.cos(t * 0.17) * 5 * motion;
     const breathe = Math.sin(t * 1.25) * motion;  // ~12 breaths a minute
@@ -431,12 +442,15 @@
     for (let i = ripples.length - 1; i >= 0; i--) if (t - ripples[i].t > 2.5) ripples.splice(i, 1);
     const rippleWorld = ripples.map((rp) => { const [x, y] = toWorld(rp.x, rp.y); return { x, y, age: t - rp.t }; });
 
+    const photoReveal = smooth(REVEAL_SECONDS + 1.7, REVEAL_SECONDS + 4.2, t);
     ctx.font = `bold ${cellH * 1.1}px ${FONT}`;
     ctx.textBaseline = "top";
     let lastStyle = "";
     const glowing = [];   // characters to re-draw with a light overlay
+    const cellsToDraw = photoReveal < 1 ? cells.length : 0;
 
-    for (const cell of cells) {
+    for (let i = 0; i < cellsToDraw; i++) {
+      const cell = cells[i];
       // Reveal: characters scramble, then settle into place.
       const p = (t - cell.delay) / 0.7;
       if (p <= 0) continue;
@@ -531,7 +545,6 @@
     }
     ctx.globalAlpha = 1;
 
-    const photoReveal = smooth(REVEAL_SECONDS + 1.7, REVEAL_SECONDS + 4.2, t);
     if (photoReveal > 0) {
       ctx.save();
       ctx.globalAlpha = photoReveal;
@@ -608,13 +621,15 @@
   const bloom = document.createElement("canvas");
   const bctx = bloom.getContext("2d");
   function drawBloom(W, H) {
-    const bw = Math.ceil(W / 3), bh = Math.ceil(H / 3);
+    const compact = Math.min(W, H) <= 600;
+    const scale = compact ? 4 : 3;
+    const bw = Math.ceil(W / scale), bh = Math.ceil(H / scale);
     if (bloom.width !== bw || bloom.height !== bh) { bloom.width = bw; bloom.height = bh; }
     bctx.drawImage(canvas, 0, 0, bloom.width, bloom.height);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = 0.6;
-    ctx.filter = "blur(5px)";
+    ctx.filter = compact ? "blur(4px)" : "blur(5px)";
     ctx.drawImage(bloom, 0, 0, W, H);
     ctx.restore();
   }
